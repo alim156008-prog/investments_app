@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/investment.dart';
 import '../services/api_service.dart';
+import '../utils/stats.dart';
 
 class InvestmentFormScreen extends StatefulWidget {
   final Investment? investment; // null = добавление, иначе редактирование
@@ -16,6 +17,7 @@ class _InvestmentFormScreenState extends State<InvestmentFormScreen> {
   late final TextEditingController _name;
   late final TextEditingController _money;
   late final TextEditingController _to;
+  late DateTime _date;
   bool _saving = false;
 
   bool get _isEdit => widget.investment != null;
@@ -27,6 +29,8 @@ class _InvestmentFormScreenState extends State<InvestmentFormScreen> {
     _name = TextEditingController(text: i?.investorName ?? '');
     _money = TextEditingController(text: i?.investedMoney.toString() ?? '');
     _to = TextEditingController(text: i?.investedTo ?? '');
+    final now = DateTime.now();
+    _date = i?.investedDate ?? DateTime(now.year, now.month, now.day);
   }
 
   @override
@@ -37,6 +41,17 @@ class _InvestmentFormScreenState extends State<InvestmentFormScreen> {
     super.dispose();
   }
 
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date.isAfter(now) ? now : _date,
+      firstDate: DateTime(2000),
+      lastDate: now,
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -45,6 +60,7 @@ class _InvestmentFormScreenState extends State<InvestmentFormScreen> {
       investorName: _name.text.trim(),
       investedMoney: int.parse(_money.text.trim()),
       investedTo: _to.text.trim(),
+      investedDate: _date,
     );
     try {
       _isEdit ? await _api.update(item) : await _api.create(item);
@@ -94,6 +110,18 @@ class _InvestmentFormScreenState extends State<InvestmentFormScreen> {
                 validator: _required,
               ),
               const SizedBox(height: 12),
+              InkWell(
+                onTap: _pickDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Дата вложения',
+                    border: OutlineInputBorder(),
+                    suffixIcon: Icon(Icons.calendar_today),
+                  ),
+                  child: Text(formatDate(_date)),
+                ),
+              ),
+              const SizedBox(height: 16),
               FilledButton(
                 onPressed: _saving ? null : _save,
                 child: _saving

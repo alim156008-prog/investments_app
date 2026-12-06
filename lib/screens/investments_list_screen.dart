@@ -3,9 +3,10 @@ import '../models/investment.dart';
 import '../services/api_service.dart';
 import '../utils/stats.dart';
 import 'analytics_screen.dart';
+import 'charts_screen.dart';
 import 'investment_form_screen.dart';
 
-enum SortField { id, investor, company, amount }
+enum SortField { id, investor, company, amount, date }
 
 extension SortFieldLabel on SortField {
   String get label => switch (this) {
@@ -13,6 +14,7 @@ extension SortFieldLabel on SortField {
         SortField.investor => 'Инвестор',
         SortField.company => 'Компания',
         SortField.amount => 'Сумма',
+        SortField.date => 'Дата',
       };
 }
 
@@ -35,8 +37,11 @@ class _InvestmentsListScreenState extends State<InvestmentsListScreen> {
   bool _ascending = true;
   int? _minAmount;
   int? _maxAmount;
+  DateTime? _fromDate;
+  DateTime? _toDate;
 
-  bool get _filterActive => _minAmount != null || _maxAmount != null;
+  bool get _filterActive =>
+      _minAmount != null || _maxAmount != null || _fromDate != null || _toDate != null;
 
   @override
   void initState() {
@@ -61,6 +66,8 @@ class _InvestmentsListScreenState extends State<InvestmentsListScreen> {
       }
       if (_minAmount != null && i.investedMoney < _minAmount!) return false;
       if (_maxAmount != null && i.investedMoney > _maxAmount!) return false;
+      if (_fromDate != null && i.investedDate.isBefore(_fromDate!)) return false;
+      if (_toDate != null && i.investedDate.isAfter(_toDate!)) return false;
       return true;
     }).toList();
 
@@ -71,6 +78,7 @@ class _InvestmentsListScreenState extends State<InvestmentsListScreen> {
           SortField.company =>
             a.investedTo.toLowerCase().compareTo(b.investedTo.toLowerCase()),
           SortField.amount => a.investedMoney.compareTo(b.investedMoney),
+          SortField.date => a.investedDate.compareTo(b.investedDate),
         };
 
     list.sort((a, b) => _ascending ? cmp(a, b) : cmp(b, a));
@@ -128,60 +136,107 @@ class _InvestmentsListScreenState extends State<InvestmentsListScreen> {
   Future<void> _openFilter() async {
     final minCtrl = TextEditingController(text: _minAmount?.toString() ?? '');
     final maxCtrl = TextEditingController(text: _maxAmount?.toString() ?? '');
+    DateTime? from = _fromDate;
+    DateTime? to = _toDate;
+
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Фильтр по сумме', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            TextField(
-              controller: minCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Сумма от', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: maxCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Сумма до', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _minAmount = null;
-                        _maxAmount = null;
-                      });
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Сбросить'),
-                  ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          Future<void> pick(bool isFrom) async {
+            final picked = await showDatePicker(
+              context: ctx,
+              initialDate: (isFrom ? from : to) ?? DateTime.now(),
+              firstDate: DateTime(2000),
+              lastDate: DateTime.now(),
+            );
+            if (picked != null) {
+              setSheet(() {
+                if (isFrom) {
+                  from = picked;
+                } else {
+                  to = picked;
+                }
+              });
+            }
+          }
+
+          Widget dateButton(String label, DateTime? value, bool isFrom) => Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => pick(isFrom),
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  label: Text(value == null ? label : formatDate(value)),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () {
-                      setState(() {
-                        _minAmount = int.tryParse(minCtrl.text.trim());
-                        _maxAmount = int.tryParse(maxCtrl.text.trim());
-                      });
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Применить'),
-                  ),
+              );
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Фильтры', style: Theme.of(ctx).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: minCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Сумма от', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: maxCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Сумма до', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                Text('Период вложения', style: Theme.of(ctx).textTheme.bodySmall),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    dateButton('Дата от', from, true),
+                    const SizedBox(width: 12),
+                    dateButton('Дата до', to, false),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          setState(() {
+                            _minAmount = null;
+                            _maxAmount = null;
+                            _fromDate = null;
+                            _toDate = null;
+                          });
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Сбросить'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          setState(() {
+                            _minAmount = int.tryParse(minCtrl.text.trim());
+                            _maxAmount = int.tryParse(maxCtrl.text.trim());
+                            _fromDate = from;
+                            _toDate = to;
+                          });
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Применить'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -195,6 +250,16 @@ class _InvestmentsListScreenState extends State<InvestmentsListScreen> {
       appBar: AppBar(
         title: const Text('Инвестиции'),
         actions: [
+          IconButton(
+            tooltip: 'Графики',
+            icon: const Icon(Icons.show_chart),
+            onPressed: visible.isEmpty
+                ? null
+                : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => ChartsScreen(items: visible)),
+                    ),
+          ),
           IconButton(
             tooltip: 'Аналитика',
             icon: const Icon(Icons.analytics_outlined),
@@ -341,7 +406,7 @@ class _InvestmentsListScreenState extends State<InvestmentsListScreen> {
                                     child: ListTile(
                                       leading: CircleAvatar(child: Text('${item.id}')),
                                       title: Text(item.investorName),
-                                      subtitle: Text(item.investedTo),
+                                      subtitle: Text('${item.investedTo}  ·  ${formatDate(item.investedDate)}'),
                                       trailing: Text(formatMoney(item.investedMoney)),
                                       onTap: () => _openForm(item),
                                     ),

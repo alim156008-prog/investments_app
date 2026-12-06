@@ -7,6 +7,10 @@ String formatMoney(num v) => v
     .toString()
     .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ' ');
 
+/// Форматирование даты: 05.12.2026
+String formatDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
 /// Итоги по группе (компания или инвестор)
 class GroupStat {
   final String name;
