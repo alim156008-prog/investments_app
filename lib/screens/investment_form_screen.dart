@@ -4,7 +4,7 @@ import '../services/api_service.dart';
 import '../utils/stats.dart';
 
 class InvestmentFormScreen extends StatefulWidget {
-  final Investment? investment; // null = добавление, иначе редактирование
+  final Investment? investment; 
   const InvestmentFormScreen({super.key, this.investment});
 
   @override
